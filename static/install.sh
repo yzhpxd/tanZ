@@ -96,14 +96,16 @@ elif [ "$choice" == "2" ]; then
     systemctl disable tz-agent 2>/dev/null
     rm -f /etc/systemd/system/tz-agent.service
     systemctl daemon-reload
-    rm -rf $INSTALL_DIR
+    
+    # 【修复重点】：避免删掉整个文件夹，只删除执行文件，保留 tz-agent.id
+    mkdir -p $INSTALL_DIR
+    rm -f $INSTALL_DIR/tz-agent
     
     if ! id -u monitor &>/dev/null; then
         echo -e "${GREEN}[-] 正在创建低权限专用用户 monitor...${PLAIN}"
         useradd -m -s /sbin/nologin monitor
     fi
     
-    mkdir -p $INSTALL_DIR
     echo -e "${GREEN}[-] 正在从 GitHub 下载客户端 ($BIN_ARCH 架构)...${PLAIN}"
     wget -qO $INSTALL_DIR/tz-agent "$BASE_URL/$AGENT_BIN"
     chmod +x $INSTALL_DIR/tz-agent
