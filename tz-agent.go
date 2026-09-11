@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -39,21 +40,74 @@ var (
 	cachedIPv6 string
 )
 
+// ======================= 新增/修改的 ID 持久化逻辑 =======================
+
+// 获取跨平台兼容的 ID 文件绝对路径
+func getIDFilePath() string {
+	// 获取当前执行程序（exe/binary）所在的绝对目录
+	exePath, err := os.Executable()
+	if err == nil {
+		dir := filepath.Dir(exePath)
+		// 保存在与主程序同级的目录下
+		return filepath.Join(dir, "tz-agent.id")
+	}
+
+	// 兜底方案：根据系统分流
+	if filepath.Separator == '\\' {
+		return "C:\\tz-agent\\tz-agent.id" // Windows 兜底
+	}
+	return "/home/agent/tz-agent.id"       // Linux 兜底
+}
+
+func readIDLocally() (string, error) {
+	idFile := getIDFilePath()
+	b, err := os.ReadFile(idFile)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(b)), nil
+}
+
+func saveIDLocally(id string) error {
+	idFile := getIDFilePath()
+	// 确保父目录存在（防止路径不存在时写入报错）
+	dir := filepath.Dir(idFile)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return err
+	}
+	return os.WriteFile(idFile, []byte(id), 0644)
+}
+
 func getOrGenerateNodeID(providedID string) string {
+	// 1. 如果命令行传了 -id，优先使用并尝试保存到本地（作为固化）
 	if providedID != "" {
+		if err := saveIDLocally(providedID); err == nil {
+			fmt.Printf("[+] 已通过命令行指定并固化节点 ID: %s\n", providedID)
+		}
 		return providedID
 	}
-	idFile := "/home/agent/tz-agent.id"
-	b, err := os.ReadFile(idFile)
-	if err == nil && len(b) > 0 {
-		return strings.TrimSpace(string(b))
+
+	// 2. 尝试从本地持久化文件中读取历史 ID
+	if savedID, err := readIDLocally(); err == nil && savedID != "" {
+		fmt.Printf("[+] 成功加载本地固化节点 ID: %s\n", savedID)
+		return savedID
 	}
+
+	// 3. 本地没有历史 ID，则全新生成一个
 	randBytes := make([]byte, 4)
 	rand.Read(randBytes)
 	newID := "Node-" + hex.EncodeToString(randBytes)
-	os.WriteFile(idFile, []byte(newID), 0644)
+
+	// 4. 写入本地文件固化
+	if err := saveIDLocally(newID); err != nil {
+		fmt.Printf("[-] 警告: 无法保存节点 ID 到本地文件: %v，重启后可能会变化\n", err)
+	} else {
+		fmt.Printf("[+] 已自动生成并固化新节点 ID: %s\n", newID)
+	}
+
 	return newID
 }
+// =========================================================================
 
 // 1. 本地网卡兜底读取逻辑 (当外部 API 失败时作为备用)
 func getSystemIPsFallback() (string, string) {
