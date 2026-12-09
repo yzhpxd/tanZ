@@ -11,7 +11,7 @@ if [ "$EUID" -ne 0 ]; then echo -e "${RED}请使用 root 权限运行！${PLAIN}
 # 自动获取 GitHub 最新 Release 版本号 (免 API 限流)
 # ==========================================
 echo -e "${GREEN}[*] 正在连接 GitHub 获取最新版本信息...${PLAIN}"
-VERSION=$(curl -sI https://github.com/yzhpxd/tanZ/releases/latest | grep -i '^location:' | awk -F'/' '{print $NF}' | tr -d '\r')
+VERSION=$(curl -sI https://github.com/yzhpxd/tanZ/releases/latest | grep -i '^location:' | sed 's|.*/||' | tr -d '\r')
 
 if [ -z "$VERSION" ]; then
     echo -e "${RED}[-] 获取最新版本号失败！请检查网络是否通畅。${PLAIN}"
